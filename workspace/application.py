@@ -16,6 +16,8 @@ from issue.issued_cards import IssuedCardStore
 from issue.reader import IssuedSetNotFound, read_issued_set
 from proofs.pairs import ProofConflict, ProofNotFound
 from proofs.pending import PendingNotFound, ResolutionConflict
+from trial.actions import TrialActions
+from trial.store import TrialConflict, TrialNotFound, TrialStructureError
 from workspace.cards import layout, notice
 from workspace.forms import Fields, FormError, decode_fields, object_id, one
 from workspace.issue_page import render_reader_page
@@ -27,11 +29,14 @@ _MAX_BODY = 1_048_576
 _POST_ACTIONS = {
     '/guide': 'guide', '/edit': 'edit', '/pair': 'pair', '/separate': 'separate',
     '/resolve': 'resolve', '/issue': 'issue',
+    '/trial': 'open_round', '/show': 'show', '/finalize': 'finalize',
 }
-_GET_PATHS = {'/', '/guide', '/card', '/pair', '/separate', '/issue', '/read'}
-_NOT_FOUND = (LessonNotFound, CueNotFound, ProofNotFound, PendingNotFound, IssuedSetNotFound)
-_CONFLICT = (DraftConflict, ProofConflict, ResolutionConflict, IssueRejected)
-_INVALID = (CatalogError, CardSelectionError, RangeError, FormError)
+_GET_PATHS = {'/', '/guide', '/card', '/pair', '/separate', '/issue', '/read',
+              '/trial', '/trial-op', '/completion'}
+_NOT_FOUND = (LessonNotFound, CueNotFound, ProofNotFound, PendingNotFound,
+              IssuedSetNotFound, TrialNotFound)
+_CONFLICT = (DraftConflict, ProofConflict, ResolutionConflict, IssueRejected, TrialConflict)
+_INVALID = (CatalogError, CardSelectionError, RangeError, FormError, TrialStructureError)
 
 
 def _connect(database: str | Path) -> sqlite3.Connection:
@@ -44,7 +49,10 @@ def dispatch_request(
     connection: sqlite3.Connection, default_lesson: str, method: str, path: str, fields: Fields
 ) -> tuple[int, str]:
     actions = TeacherActions(connection)
+    trials = TrialActions(connection)
     if method == 'POST' and path in _POST_ACTIONS:
+        if path in {'/trial', '/show', '/finalize'}:
+            return 200, getattr(trials, _POST_ACTIONS[path])(fields)
         return 200, getattr(actions, _POST_ACTIONS[path])(fields)
     if method == 'GET' and path in _GET_PATHS:
         if path in {'/', '/guide', '/issue'}:
@@ -57,6 +65,16 @@ def dispatch_request(
             return 200, actions.proof_page(object_id(fields, 'proof'))
         if path == '/separate':
             return 200, actions.separation_page(object_id(fields, 'proof'))
+        if path == '/trial':
+            if 'trial' in fields:
+                return 200, trials.round_page(object_id(fields, 'trial'))
+            lesson_id = one(fields, 'lesson') if 'lesson' in fields else default_lesson
+            return 200, trials.root_page(lesson_id)
+        if path == '/trial-op':
+            return 200, trials.operation_page(object_id(fields, 'op') if 'op' in fields else None)
+        if path == '/completion':
+            return 200, trials.completion_page(
+                object_id(fields, 'number') if 'number' in fields else None)
         if 'number' in fields:
             issued = read_issued_set(IssuedCardStore(connection), object_id(fields, 'number'))
             return 200, render_reader_page(issued)
@@ -92,6 +110,8 @@ def _error_page(
     actions = TeacherActions(connection)
     if method == 'POST' and path == '/edit':
         return actions.edit_error(fields, str(error))
+    if isinstance(error, TrialConflict):
+        return TrialActions(connection).conflict_page(error)
     if isinstance(error, IssueRejected):
         return actions.issue_page(one(fields, 'lesson'), str(error))
     return '<h1>请求未办理</h1>' + notice(str(error))

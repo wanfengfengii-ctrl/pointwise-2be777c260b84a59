@@ -34,7 +34,8 @@ def layout(content: str) -> str:
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         '<title>青禾朗读提示卡工作台</title><style>' + _STYLE + '</style></head>'
         '<body><nav><a href="/">领读编排</a><a href="/issue">签发</a>'
-        '<a href="/read">按号领取</a></nav><main>' + content + '</main></body></html>'
+        '<a href="/read">按号领取</a><a href="/trial">试读</a>'
+        '<a href="/completion">结课查询</a></nav><main>' + content + '</main></body></html>'
     )
 
 

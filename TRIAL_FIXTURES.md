@@ -15,3 +15,9 @@
 ## 运行入口
 
 原工作台的人工启动命令见 README。`.pointwise-runtime.json` 登记已有网页入口、原业务回归和演示。
+
+## 试读轮次
+
+试读功能在 `trial/` 包内，入口为 `/trial`、`/show`、`/finalize`、`/trial-op`、`/completion`。
+`tests/test_trial.py` 用 `issue_pair` 准备的两份原签件对开试读，并通过 `running_link` 验证
+「展示受理后回包丢失 → 重开同库 → 凭原操作号查回实读并同号复领」。试读不改变普通签发与领取。
